@@ -16,6 +16,20 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("BACKEND_SECRET", "TELEGRAM_WEBHOOK_SECRET"),
         description="Secret key for authenticating with the backend",
     )
+    TELEGRAM_API_URL: Optional[str] = Field(
+        None,
+        description=(
+            "Relay for the Telegram Bot API (e.g. a Cloudflare Worker), for hosts that block "
+            "api.telegram.org such as Hugging Face. Empty = talk to Telegram directly."
+        ),
+    )
+    ANNOUNCEMENT_POLL_SECONDS: int = Field(
+        10,
+        description=(
+            "How often the bot checks for queued announcements. The backend also wakes it "
+            "on every new announcement, so a longer interval (e.g. 60) only saves requests."
+        ),
+    )
     WEBHOOK_PATH: str = Field(
         "/webhook", description="Path for the Telegram webhook endpoint"
     )

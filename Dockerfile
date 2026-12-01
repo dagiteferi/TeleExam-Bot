@@ -13,7 +13,8 @@ USER user
 
 COPY --chown=user . .
 
-# Expose port 7860 which is required by Hugging Face Spaces
+# Port 7860 is required by Hugging Face Spaces (the bot listens on $PORT)
+ENV PORT=7860
 EXPOSE 7860
 
 # Run the webhook server (Hugging Face needs a port to be bound)

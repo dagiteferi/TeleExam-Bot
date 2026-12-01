@@ -4,6 +4,8 @@ from datetime import datetime
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.storage.redis import RedisStorage, DefaultKeyBuilder
 from aiogram.types import ErrorEvent, ReplyKeyboardRemove
@@ -94,7 +96,16 @@ async def get_bot_and_dispatcher() -> tuple[Bot, Dispatcher]:
     Initializes and returns the Bot and Dispatcher instances.
     """
 
-    bot = Bot(token=settings.BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML", protect_content=True))
+    session = None
+    if settings.TELEGRAM_API_URL:
+        # Every Telegram call (messages, files, webhook) goes through the relay.
+        session = AiohttpSession(api=TelegramAPIServer.from_base(settings.TELEGRAM_API_URL.strip().rstrip("/")))
+        logging.info("Using Telegram API relay %s", settings.TELEGRAM_API_URL)
+    bot = Bot(
+        token=settings.BOT_TOKEN,
+        session=session,
+        default=DefaultBotProperties(parse_mode="HTML", protect_content=True),
+    )
 
 
     # FSM storage: Redis keeps students' sessions across restarts and lets several
@@ -186,11 +197,13 @@ if __name__ == "__main__":
         """Serves /internal/notify locally too, so the local backend relays admin
         messages (with the refreshed menu) through this bot, exactly as in production."""
         from aiohttp import web
+        from bot.health import make_health_handler
         from bot.notify import make_notify_handler, make_wake_handler
 
         app = web.Application()
         app.router.add_post("/internal/notify", make_notify_handler(bot, dp))
         app.router.add_post("/internal/announcements/wake", make_wake_handler())
+        app.router.add_get("/internal/health", make_health_handler(bot, dp))
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", settings.PORT).start()

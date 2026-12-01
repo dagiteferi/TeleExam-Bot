@@ -1,3 +1,13 @@
+---
+title: TeleExam Bot
+emoji: 📚
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 
 # TeleExam AI Telegram Bot
 

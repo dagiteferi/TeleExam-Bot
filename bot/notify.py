@@ -92,7 +92,7 @@ def make_notify_handler(bot: Bot, dp: Dispatcher):
 # ── Announcements ────────────────────────────────────────────────────────────
 
 # Regular check; new announcements and users becoming idle also wake the sender at once.
-ANNOUNCEMENT_POLL_SECONDS = 10
+ANNOUNCEMENT_POLL_SECONDS = settings.ANNOUNCEMENT_POLL_SECONDS
 ANNOUNCEMENT_BATCH = 30
 # Telegram allows about 30 messages per second; stay well below it.
 SEND_INTERVAL_SECONDS = 0.05
