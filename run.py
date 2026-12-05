@@ -11,6 +11,7 @@ from bot.config import settings
 from bot.main import get_bot_and_dispatcher
 from bot.health import make_health_handler
 from bot.notify import make_notify_handler, make_wake_handler, run_announcement_sender
+from bot.menu_update import push_menu_update
 from bot.services.api_client import api_client
 from bot.webhook_guard import guard_webhook
 
@@ -83,6 +84,8 @@ async def start_webhook_server() -> None:
     # Deliver admin announcements in the background (kept referenced so it isn't garbage-collected)
     announcement_task = asyncio.create_task(run_announcement_sender(bot, dp))
     keep_awake_task = asyncio.create_task(keep_awake())  # noqa: F841 (keep a reference)
+    # After a deploy that changed the menu, push the new menu to every student (no /start needed)
+    menu_update_task = asyncio.create_task(push_menu_update(bot, dp))  # noqa: F841 (keep a reference)
     dp.shutdown.register(on_shutdown_webhook)
 
     # Create aiohttp web application

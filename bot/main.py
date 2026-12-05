@@ -217,6 +217,8 @@ if __name__ == "__main__":
         await start_notify_server(bot, dp)
         from bot.notify import run_announcement_sender
         announcement_task = asyncio.create_task(run_announcement_sender(bot, dp))  # noqa: F841 (keep a reference)
+        from bot.menu_update import push_menu_update
+        menu_update_task = asyncio.create_task(push_menu_update(bot, dp))  # noqa: F841 (keep a reference)
         print("Bot started in polling mode!")
         await dp.start_polling(bot)
 
