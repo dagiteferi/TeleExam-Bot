@@ -74,15 +74,21 @@ def courses_screen(data: dict) -> tuple[str, InlineKeyboardMarkup]:
         lines += ["", "No repeated topics in your department yet. Please check again later."]
     else:
         lines += ["", "Choose a course:", "🔥 = topics asked in 2+ exams"]
-        if any(c["open_topics"] < c["repeated_topics"] for c in courses):
+        if any(c["open_topics"] < c["repeated_topics"] and not c.get("locked") for c in courses):
             lines.append("🔥 3/9 = you can open 3 of 9 topics")
+        locked = sum(1 for c in courses if c.get("locked"))
+        if locked:
+            lines.append(f"🔒 {_plural(locked, 'more course')} {'is' if locked == 1 else 'are'} locked for your plan.")
     rows = []
     for c in courses:
+        if c.get("locked"):
+            rows.append([_button(f"🔒 {_clip(c['name'], NAME_LIMIT)} · 🔥 {c['repeated_topics']}", "mr:u")])
+            continue
         count = (f"{c['open_topics']}/{c['repeated_topics']}" if c["open_topics"] < c["repeated_topics"]
                  else f"{c['repeated_topics']}")
         rows.append([_button(f"{_clip(c['name'], NAME_LIMIT)} · 🔥 {count}", f"mr:c:{c['course_id']}")])
     if (data.get("access") or {}).get("unlock"):
-        rows.append([_button("🔓 Unlock more topics", "mr:u")])
+        rows.append([_button("🔓 Unlock more courses and topics", "mr:u")])
     return "\n".join(lines), _keyboard(rows)
 
 
@@ -122,25 +128,32 @@ def topic_screen(course: Optional[str], topic: dict) -> tuple[str, InlineKeyboar
 
 def unlock_screen(access: dict) -> tuple[str, InlineKeyboardMarkup]:
     offer = access.get("unlock")
-    per_course = access.get("per_course")
     back = [_button("⬅️ Courses", "mr:home")]
     if not offer:
-        return f"{_header('🔓 Unlock')}\n\n✅ Every topic is already open for you.", _keyboard([back])
-    now = f"You can open the top <b>{per_course}</b> topics of each course now.\n\n" if per_course else ""
+        return f"{_header('🔓 Unlock')}\n\n✅ Every course and topic is already open for you.", _keyboard([back])
+    now = _limits_line(access.get("courses"), access.get("per_course"))
+    now = f"Now you can open {now}.\n\n" if now else ""
     addon = offer["addon_price_birr"]
     if offer["next"] == "addon":
         text = (f"{_header('🔓 Unlock')}\n\n{now}"
-                f"🔓 <b>Unlock every topic for {addon} Birr</b>\n"
-                "Every repeated topic of every course in your department opens for you. "
+                f"🔓 <b>Unlock everything for {addon} Birr</b>\n"
+                "Every course and every repeated topic of your department opens for you. "
                 "It stays open as long as your PRO.")
         return text, _keyboard([[_button(f"🔓 Unlock all for {addon} Birr", "mr:pay")], back])
     pro_price = offer.get("pro_price_birr") or settings.PRO_PRICE_BIRR
-    pro_shows = (f"the top <b>{offer['pro_per_course']}</b> topics of each course"
-                 if offer.get("pro_per_course") else "more topics of each course")
+    pro_shows = _limits_line(offer.get("pro_courses"), offer.get("pro_per_course")) or "more courses and topics"
     text = (f"{_header('🔓 Unlock')}\n\n{now}"
             f"💎 <b>PRO</b> ({pro_price} Birr) shows {pro_shows}, plus all exams, AI Tutor and study plans.\n"
-            f"Then <b>+{addon} Birr</b> unlocks every Most Repeated topic.")
+            f"Then <b>+{addon} Birr</b> unlocks every Most Repeated course and topic.")
     return text, _keyboard([[_button(f"💎 Upgrade to PRO — {pro_price} Birr", "buy_pro")], back])
+
+
+def _limits_line(courses: Optional[int], per_course: Optional[int]) -> str:
+    """'<b>2</b> courses and the top <b>3</b> topics of each' (None = all)."""
+    course_part = f"<b>{_plural(courses, 'course')}</b>" if courses is not None else "every course"
+    if per_course is None:
+        return f"{course_part} with all their topics" if courses is not None else ""
+    return f"{course_part} and the top <b>{per_course}</b> topics of each"
 
 
 OFF_TEXT = f"{_header()}\n\n⏳ Most Repeated is not available right now. Please check again later."
