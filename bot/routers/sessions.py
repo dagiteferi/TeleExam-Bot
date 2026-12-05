@@ -1124,6 +1124,10 @@ async def _route_nav_command(message: Message, state: FSMContext) -> None:
         from bot.routers.sessions import start_session_handler
         await start_session_handler(message, state)
         return
+    elif text == "🔁 Most Repeated":
+        from bot.routers.most_repeated import open_most_repeated
+        await open_most_repeated(message, state)
+        return
     elif text == "📁 Saved Questions":
         await view_bookmarks_handler(message, state)
         return

@@ -1,3 +1,4 @@
+from typing import Optional
 import logging
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -20,15 +21,21 @@ router = Router()
 
 # ── Shared helper ─────────────────────────────────────────────────────────────
 
-async def _send_payment_info(target, telegram_id: int, kind: str = "pro") -> None:
+MOST_REPEATED_KIND = "most_repeated"   # the Most Repeated add-on (PRO students only)
+
+
+async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price: Optional[int] = None) -> None:
     """
     Sends bank payment info to `target` (a Message object).
     Falls back to a contact support link if no banks are configured.
+    `price` is only needed for the Most Repeated add-on, whose price the admin sets in the backend.
     """
     is_dual = kind == "dual_department"
-    price = settings.DUAL_DEPT_PRICE_BIRR if is_dual else settings.PRO_PRICE_BIRR
+    is_repeated = kind == MOST_REPEATED_KIND
+    if price is None:
+        price = settings.DUAL_DEPT_PRICE_BIRR if is_dual else settings.PRO_PRICE_BIRR
 
-    if not is_dual:
+    if kind == "pro":
         # An old menu or inline button can still offer PRO to someone who already has it.
         profile = await api_client.get(path="/api/users/me", telegram_id=telegram_id)
         if profile and (profile.get("is_pro") or profile.get("is_full_access")):
@@ -52,7 +59,7 @@ async def _send_payment_info(target, telegram_id: int, kind: str = "pro") -> Non
         logger.warning("No bank accounts configured; redirecting user to contact support")
         await target.answer(
             "⚠️ <b>Online payment is not yet configured.</b>\n\n"
-            f"{'Dual department' if is_dual else 'PRO'} costs <b>{price} Birr</b>. "
+            f"{'Dual department' if is_dual else 'Most Repeated' if is_repeated else 'PRO'} costs <b>{price} Birr</b>. "
             "Please contact our support team directly to arrange your PRO upgrade.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -61,7 +68,15 @@ async def _send_payment_info(target, telegram_id: int, kind: str = "pro") -> Non
         )
         return
 
-    if is_dual:
+    if is_repeated:
+        banks_text = "🔁 <b>Unlock every Most Repeated topic</b>\n"
+        banks_text += "━━━━━━━━━━━━━━━━━━\n"
+        banks_text += (
+            f"💰 <b>Price: {price} Birr</b> — "
+            "Every repeated topic of every course in your department opens for you, "
+            "for as long as you are PRO.\n\n"
+        )
+    elif is_dual:
         banks_text = "🎓 <b>Unlock your second department</b>\n"
         banks_text += "━━━━━━━━━━━━━━━━━━\n"
         banks_text += (
@@ -322,7 +337,13 @@ async def process_screenshot_upload(message: Message, state: FSMContext) -> None
             res = True
 
         if res:
-            if payment_kind == "dual_department":
+            if payment_kind == MOST_REPEATED_KIND:
+                success_text = (
+                    "✅ <b>Payment Receipt Received!</b>\n\n"
+                    "Thank you! Your Most Repeated payment is now under admin review.\n"
+                    "Once approved, every repeated topic of your courses will open for you."
+                )
+            elif payment_kind == "dual_department":
                 success_text = (
                     "✅ <b>Payment Receipt Received!</b>\n\n"
                     "Thank you! Your dual-department payment is now under admin review.\n"

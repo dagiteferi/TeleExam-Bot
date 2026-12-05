@@ -23,7 +23,7 @@ class MenuState:
 
 # Bump this whenever the main menu buttons change in a deploy. Users whose saved
 # menu_version is older get the new menu once, automatically, when they are idle.
-MENU_VERSION = 2
+MENU_VERSION = 3
 
 # Set to True whenever a main menu is built while handling an update, so the
 # middleware knows the user already received the current menu.
@@ -37,6 +37,7 @@ current_menu_state: ContextVar[MenuState] = ContextVar("current_menu_state", def
 MAIN_MENU_TEXTS = frozenset({
     "📝 Exam Mode",
     "🎯 Practice Mode",
+    "🔁 Most Repeated",
     "🧠 AI Tutor",
     "📅 Study Plan",
     "📊 My Progress",
@@ -62,6 +63,7 @@ def main_menu_keyboard(menu: Optional[MenuState] = None) -> ReplyKeyboardMarkup:
             KeyboardButton(text="📝 Exam Mode"),
             KeyboardButton(text="🎯 Practice Mode"),
         ],
+        [KeyboardButton(text="🔁 Most Repeated")],
         [
             KeyboardButton(text="🧠 AI Tutor"),
             KeyboardButton(text="📅 Study Plan"),

@@ -22,6 +22,7 @@ from bot.routers.sessions import router as sessions_router
 from bot.routers.referral import router as referral_router
 from bot.routers.payment import router as payment_router
 from bot.routers.dual_degree import router as dual_degree_router
+from bot.routers.most_repeated import router as most_repeated_router
 from bot.keyboards.reply import main_menu_keyboard
 from bot.services.api_client import api_client, UserBannedError
 from bot.utils.text import esc
@@ -165,6 +166,7 @@ async def get_bot_and_dispatcher() -> tuple[Bot, Dispatcher]:
     dp.include_router(progress_router)
     dp.include_router(payment_router)
     dp.include_router(dual_degree_router)
+    dp.include_router(most_repeated_router)
     dp.include_router(referral_router)
 
 

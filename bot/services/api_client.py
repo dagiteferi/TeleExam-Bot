@@ -35,6 +35,30 @@ def _banned_error_from(status: int, text: str) -> Optional[UserBannedError]:
     return UserBannedError(error.get("reason"), error.get("banned_until"))
 
 
+class ApiResult(BaseModel):
+    """Result of ApiClient.call: always tells what happened, even on errors."""
+
+    status: int
+    data: Any = None
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status < 300
+
+    @property
+    def error(self) -> Dict[str, Any]:
+        """The backend error object ({"code", "message", ...}) or {}."""
+        if not isinstance(self.data, dict):
+            return {}
+        detail = self.data.get("detail", self.data)
+        error = detail.get("error") if isinstance(detail, dict) else None
+        return error if isinstance(error, dict) else {}
+
+    @property
+    def error_code(self) -> Optional[str]:
+        return self.error.get("code")
+
+
 class ApiClient:
     """
     Singleton API client for interacting with the FastAPI backend.
@@ -132,6 +156,41 @@ class ApiClient:
         except Exception as e:
             print(f"An unexpected error occurred during API request: {e}")
             return None
+
+    async def call(
+        self,
+        method: str,
+        path: str,
+        telegram_id: int,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> "ApiResult":
+        """
+        Like get/post, but never hides an error: returns the status, the JSON body and the
+        backend's error code (detail.error.code), so a screen can react to e.g. "most_repeated_locked".
+        status 0 = the backend could not be reached.
+        """
+        session = await self._get_session()
+        headers = {
+            "X-Telegram-Secret": settings.BACKEND_SECRET,
+            "X-Telegram-Id": str(telegram_id),
+            "Content-Type": "application/json",
+        }
+        try:
+            async with session.request(method, path, json=payload, headers=headers) as response:
+                text = await response.text()
+                banned = _banned_error_from(response.status, text)
+                if banned:
+                    raise banned
+                try:
+                    data = json.loads(text) if text else None
+                except ValueError:
+                    data = None
+                return ApiResult(status=response.status, data=data)
+        except UserBannedError:
+            raise
+        except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+            print(f"API call failed for {method} {path}: {e}")
+            return ApiResult(status=0, data=None)
 
     _cache: Dict[str, Any] = {}
     _cache_ttl: int = 1 # Disable cache for development
