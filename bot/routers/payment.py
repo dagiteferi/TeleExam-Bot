@@ -22,20 +22,17 @@ router = Router()
 # ── Shared helper ─────────────────────────────────────────────────────────────
 
 MOST_REPEATED_KIND = "most_repeated"   # the Most Repeated add-on (PRO students only)
+PROMO_OFFER_KIND = "promo_offer"       # a promo link's offer: PRO + Most Repeated for one price
 
 
-async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price: Optional[int] = None) -> None:
+async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price: Optional[int] = None,
+                             state: Optional[FSMContext] = None) -> None:
     """
     Sends bank payment info to `target` (a Message object).
     Falls back to a contact support link if no banks are configured.
     `price` is only needed for the Most Repeated add-on, whose price the admin sets in the backend.
     """
-    is_dual = kind == "dual_department"
-    is_repeated = kind == MOST_REPEATED_KIND
-    if price is None:
-        price = settings.DUAL_DEPT_PRICE_BIRR if is_dual else settings.PRO_PRICE_BIRR
-
-    if kind == "pro":
+    if kind in ("pro", PROMO_OFFER_KIND):
         # An old menu or inline button can still offer PRO to someone who already has it.
         profile = await api_client.get(path="/api/users/me", telegram_id=telegram_id)
         if profile and (profile.get("is_pro") or profile.get("is_full_access")):
@@ -45,6 +42,23 @@ async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price:
                 reply_markup=main_menu_keyboard(MenuState.from_profile(profile)),
             )
             return
+        # A student who joined through a promo link pays its offer instead of the normal PRO price.
+        offer_price = (profile or {}).get("promo_offer_price_birr")
+        if offer_price:
+            kind, price = PROMO_OFFER_KIND, offer_price
+            if state:
+                await state.update_data(payment_kind=PROMO_OFFER_KIND)
+        elif kind == PROMO_OFFER_KIND:
+            if state:
+                await state.update_data(payment_kind="pro")
+            kind, price = "pro", None
+            await target.answer("ℹ️ The special offer is not available for your account, so here is the normal PRO plan.")
+
+    is_dual = kind == "dual_department"
+    is_repeated = kind == MOST_REPEATED_KIND
+    is_offer = kind == PROMO_OFFER_KIND
+    if price is None:
+        price = settings.DUAL_DEPT_PRICE_BIRR if is_dual else settings.PRO_PRICE_BIRR
 
     banks = await api_client.get(
         path="/api/payments/banks",
@@ -59,7 +73,7 @@ async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price:
         logger.warning("No bank accounts configured; redirecting user to contact support")
         await target.answer(
             "⚠️ <b>Online payment is not yet configured.</b>\n\n"
-            f"{'Dual department' if is_dual else 'Most Repeated' if is_repeated else 'PRO'} costs <b>{price} Birr</b>. "
+            f"{'Dual department' if is_dual else 'Most Repeated' if is_repeated else 'PRO + Most Repeated' if is_offer else 'PRO'} costs <b>{price} Birr</b>. "
             "Please contact our support team directly to arrange your PRO upgrade.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -68,7 +82,14 @@ async def _send_payment_info(target, telegram_id: int, kind: str = "pro", price:
         )
         return
 
-    if is_repeated:
+    if is_offer:
+        banks_text = "🎁 <b>Your Special Offer: PRO + Most Repeated</b>\n"
+        banks_text += "━━━━━━━━━━━━━━━━━━\n"
+        banks_text += f"💰 <b>Price: {price} Birr</b> (instead of {settings.PRO_PRICE_BIRR} Birr for PRO alone):\n"
+        banks_text += "• Unlimited AI Tutor explanations and follow-ups\n"
+        banks_text += "• All past exams, practice courses and AI study plans\n"
+        banks_text += "• Every Most Repeated topic of your courses\n\n"
+    elif is_repeated:
         banks_text = "🔁 <b>Unlock every Most Repeated topic</b>\n"
         banks_text += "━━━━━━━━━━━━━━━━━━\n"
         banks_text += (
@@ -126,7 +147,17 @@ async def buy_pro_callback(callback: CallbackQuery, state: FSMContext) -> None:
     if not callback.from_user:
         return
     await state.update_data(payment_kind="pro")
-    await _send_payment_info(callback.message, callback.from_user.id)
+    await _send_payment_info(callback.message, callback.from_user.id, state=state)
+
+
+@router.callback_query(F.data == "pay_promo")
+async def pay_promo_callback(callback: CallbackQuery, state: FSMContext) -> None:
+    """The 'Get the offer' button in the promo welcome message."""
+    await callback.answer()
+    if not callback.from_user:
+        return
+    await state.update_data(payment_kind=PROMO_OFFER_KIND)
+    await _send_payment_info(callback.message, callback.from_user.id, kind=PROMO_OFFER_KIND, state=state)
 
 
 @router.callback_query(F.data == "pay_dual")
@@ -144,7 +175,7 @@ async def upgrade_to_pro_menu(message: Message, state: FSMContext) -> None:
         return
 
     await state.update_data(payment_kind="pro")
-    await _send_payment_info(message, message.from_user.id)
+    await _send_payment_info(message, message.from_user.id, state=state)
 
 
 # Receipts bigger than this are refused before download (the backend enforces the same cap).
@@ -337,7 +368,13 @@ async def process_screenshot_upload(message: Message, state: FSMContext) -> None
             res = True
 
         if res:
-            if payment_kind == MOST_REPEATED_KIND:
+            if payment_kind == PROMO_OFFER_KIND:
+                success_text = (
+                    "✅ <b>Payment Receipt Received!</b>\n\n"
+                    "Thank you! Your special offer payment is now under admin review.\n"
+                    "Once approved, your account becomes <b>PRO</b> and every Most Repeated topic opens."
+                )
+            elif payment_kind == MOST_REPEATED_KIND:
                 success_text = (
                     "✅ <b>Payment Receipt Received!</b>\n\n"
                     "Thank you! Your Most Repeated payment is now under admin review.\n"

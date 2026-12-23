@@ -5,7 +5,7 @@ from typing import List, Optional
 from aiogram import F, Router
 from aiogram.filters import CommandStart, CommandObject
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message, User
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, User
 
 from bot.keyboards.inline import (
     community_links_keyboard,
@@ -173,6 +173,7 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
     # Check for deep link payloads (e.g., /start ref_... or the Review My Mistakes links).
     # No "/start expai_..." link: it explained whatever question was on screen, even in Exam Mode.
     payload = command.args
+    promo_code: Optional[str] = None
     if payload:
         if payload.startswith(("mt_", "me_")):
             # "Try again" / "Ask AI" links in the Review My Mistakes list
@@ -211,13 +212,28 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
                 if welcome_msg and welcome_msg != default_offer:
                     offer = esc(welcome_msg)
 
+                # Set by the upsert only for a new user joining through an offer link
+                promo_offer_price = (await state.get_data()).get("promo_offer_price_birr")
+                offer_block = ""
+                offer_keyboard = None
+                if promo_offer_price:
+                    offer_block = (
+                        f"\n\n💎 <b>Your offer: PRO + Most Repeated for only {promo_offer_price} Birr</b>\n"
+                        "• Unlimited AI Tutor, all past exams and study plans\n"
+                        "• Every Most Repeated topic: the questions that come again and again"
+                    )
+                    offer_keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+                        text=f"🎁 Get the offer — {promo_offer_price} Birr", callback_data="pay_promo",
+                    )]])
+
                 await message.answer(
                     f"<b>Welcome to TeleExamAI, {esc(starter_name)}!</b>\n"
                     "We're glad to have you here!\n\n"
                     f"🤝 You joined TeleExamAI through a special invitation from {ref_display}\n"
                     "🎁 <b>A Special Offer Awaits You!</b>\n"
-                    f"{offer}",
+                    f"{offer}{offer_block}",
                     parse_mode="HTML",
+                    reply_markup=offer_keyboard,
                 )
                 # Store the referrer's invite_code so normal referral credit works
                 ref_code_from_promo = promo.get("ref_code")
@@ -239,6 +255,7 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
                 "first_name": message.from_user.first_name,
                 "last_name": message.from_user.last_name,
                 "telegram_username": message.from_user.username,
+                "promo_code": promo_code,
             },
             timeout=30,
         )

@@ -32,6 +32,8 @@ def profile_from_response(user_response: Dict[str, Any]) -> Dict[str, Any]:
         "can_record": user_response.get("can_record", False),
         "active_department_id": user_response.get("active_department_id") or user_response.get("department_id"),
         "active_department_name": user_response.get("active_department_name") or user_response.get("department_name"),
+        # Price of the promo link's offer (PRO + Most Repeated) while this user may buy it
+        "promo_offer_price_birr": user_response.get("promo_offer_price_birr"),
     }
 
 
@@ -184,6 +186,9 @@ class AutoUpsertMiddleware(BaseMiddleware):
                     path=f"/api/promo-referral/{promo_code}?count=false",
                     telegram_id=user.id,
                 )
-                if promo and promo.get("is_active") and promo.get("ref_code"):
-                    payload["ref_code"] = promo["ref_code"]
+                if promo and promo.get("is_active"):
+                    # A new user joining through the link gets its offer (the backend decides who is new)
+                    payload["promo_code"] = promo_code
+                    if promo.get("ref_code"):
+                        payload["ref_code"] = promo["ref_code"]
         return payload
